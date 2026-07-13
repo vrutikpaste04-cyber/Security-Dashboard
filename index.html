@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Security Dashboard</title>
+    <meta name="description" content="Real-time security analytics dashboard for monitoring employee badge exits, risk levels, and door activity.">
 
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
     <script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.2/papaparse.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -38,6 +38,48 @@
     <!-- ✅ CHAT BUTTON -->
     <div id="chatToggle" onclick="toggleChat()">💬</div>
 
+    <!-- ✅ SETTINGS MODAL -->
+    <div id="settingsModal" class="modal hidden">
+        <div class="modal-content settings-modal-content">
+            <h2>⚙️ Risk Thresholds</h2>
+            <p class="settings-desc">Configure minute thresholds for risk classification.</p>
+            <div class="settings-row">
+                <label>🟢 LOW → MEDIUM threshold (mins)</label>
+                <input type="number" id="thresholdLow" value="30" min="1" max="999">
+            </div>
+            <div class="settings-row">
+                <label>🟡 MEDIUM → HIGH threshold (mins)</label>
+                <input type="number" id="thresholdHigh" value="180" min="1" max="9999">
+            </div>
+            <div class="settings-row">
+                <label>🏠 Home Exit after office hours (hour)</label>
+                <input type="number" id="thresholdHomeHour" value="18" min="0" max="23">
+            </div>
+            <div class="settings-row">
+                <label>⚠️ Shift End threshold (mins)</label>
+                <input type="number" id="thresholdShiftEnd" value="240" min="1" max="9999">
+            </div>
+            <div class="settings-actions">
+                <button onclick="applySettings()" class="settings-save-btn">✅ Save & Apply</button>
+                <button onclick="closeSettings()" class="settings-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ✅ PROFILE MODAL -->
+    <div id="profileModal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Employee Profile</h2>
+            <div style="margin: 15px 0; border-top: 1px solid var(--border); padding-top: 15px;">
+                <p style="margin: 10px 0;">Name: <span id="pName" style="color: #ffcc00;">-</span></p>
+                <p style="margin: 10px 0;">ID: <span id="pId">-</span></p>
+                <p style="margin: 10px 0;">Duration: <span id="pDuration">-</span></p>
+                <p style="margin: 10px 0;">Status: <span id="pStatus">-</span></p>
+            </div>
+            <button onclick="closeProfile()">Close</button>
+        </div>
+    </div>
+
 
     <div class="layout">
 
@@ -51,9 +93,32 @@
                 </div>
             </div>
 
-            <button onclick="showDashboard()">Dashboard</button>
-            <button onclick="showHistory()">History</button>
-            <button onclick="showViolators()">Top Violators</button>
+            <nav>
+                <button id="navDashboard" class="nav-btn active-nav" onclick="showDashboard()">
+                    <span class="nav-icon"></span> Dashboard
+                </button>
+                <button id="navHistory" class="nav-btn" onclick="showHistory()">
+                    <span class="nav-icon"></span> History
+                </button>
+                <button id="navViolators" class="nav-btn" onclick="showViolators()">
+                    <span class="nav-icon"></span> Top Violators
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <!-- Dark mode toggle -->
+                <button id="themeToggle" onclick="toggleTheme()" class="sidebar-util-btn" title="Toggle Light/Dark Mode">
+                    <span id="themeIcon"></span> Dark Mode
+                </button>
+                <!-- Settings -->
+                <button onclick="openSettings()" class="sidebar-util-btn" title="Configure thresholds">
+                     Settings
+                </button>
+                <!-- High-risk badge -->
+                <div id="highRiskBadge" class="high-risk-badge hidden">
+                    <span id="highRiskCount">0</span> High Risk Active
+                </div>
+            </div>
         </aside>
 
         <!-- MAIN -->
@@ -74,7 +139,7 @@
                         <h2 id="outside">0</h2>
                     </div>
 
-                    <div class="card" onclick="openPage('high')">
+                    <div class="card card-danger" onclick="openPage('high')">
                         <h4>High Risk</h4>
                         <h2 id="high">0</h2>
                     </div>
@@ -84,7 +149,7 @@
                         <h2 id="homeCount">0</h2>
                     </div>
 
-                    <div class="card" onclick="openPage('shift')">
+                    <div class="card card-purple" onclick="openPage('shift')">
                         <h4>Shift End</h4>
                         <h2 id="shiftEndCount">0</h2>
                     </div>
@@ -94,7 +159,8 @@
                 <div class="toolbar">
                     <input type="date" id="dateFilter">
                     <button onclick="applyFilter()">Filter</button>
-                    <button onclick="download()">Download</button>
+                    <button onclick="resetFilter()">Reset</button>
+                    <button onclick="download()">⬇ Download</button>
                 </div>
 
                 <div id="alertBox"></div>
@@ -122,20 +188,58 @@
             <!-- ✅ HISTORY -->
             <section id="history" class="hidden">
 
-                <div class="pagination">
-                    <button onclick="prevPage()">⬅ Previous</button>
-                    <span id="pageInfo"></span>
-                    <button onclick="nextPage()">Next ➡</button>
+                <!-- Toolbar row -->
+                <div class="history-toolbar">
+                    <div class="page-header">
+                        <button onclick="showDashboard()">⬅ Back</button>
+                        <h2 style="margin:0;">History Records</h2>
+                    </div>
+                    <button onclick="downloadHistory()" class="downloadBtn">Download CSV</button>
                 </div>
 
-                <div class="page-header">
-                    <button onclick="showDashboard()">⬅ Back</button>
+                <!-- Search & date range bar -->
+                <div class="history-filter-bar">
+                    <input type="text" id="historySearch" placeholder="🔍 Search name or ID…" oninput="applyHistoryFilter()">
+                    <select id="historyStatus" onchange="applyHistoryFilter()">
+                        <option value="ALL">All Status</option>
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
+                    </select>
+                    <input type="date" id="historyDateFrom" onchange="applyHistoryFilter()" title="From date">
+                    <span style="color:var(--text-muted); align-self:center;">→</span>
+                    <input type="date" id="historyDateTo" onchange="applyHistoryFilter()" title="To date">
+                    <button onclick="clearHistoryFilter()">Clear</button>
+                </div>
+
+                <!-- Stats summary bar -->
+                <div class="history-stats">
+                    <div class="h-stat">
+                        <span class="h-stat-label">Showing</span>
+                        <span class="h-stat-value" id="hStatTotal">0</span>
+                    </div>
+                    <div class="h-stat">
+                        <span class="h-stat-label">Avg Duration</span>
+                        <span class="h-stat-value" id="hStatAvg">—</span>
+                    </div>
+                    <div class="h-stat">
+                        <span class="h-stat-label">Max Duration</span>
+                        <span class="h-stat-value" id="hStatMax">—</span>
+                    </div>
+                    <div class="h-stat">
+                        <span class="h-stat-label">HIGH Risk</span>
+                        <span class="h-stat-value h-stat-danger" id="hStatHigh">0</span>
+                    </div>
+                </div>
+
+                <!-- Pagination -->
+                <div class="pagination">
+                    <button onclick="prevPage()">Previous</button>
+                    <span id="pageInfo"></span>
+                    <button onclick="nextPage()">Next</button>
                 </div>
 
                 <div class="table-card">
-
-                    <h2>History Records</h2>
-
                     <table id="historyTable">
                         <thead>
                             <tr>
@@ -151,7 +255,6 @@
                         </thead>
                         <tbody></tbody>
                     </table>
-
                 </div>
 
             </section>
@@ -160,11 +263,12 @@
             <section id="violators" class="hidden">
 
                 <div class="page-header">
-                    <button onclick="showDashboard()">⬅ Back</button>
+                    <button onclick="showDashboard()">Back</button>
+                    <h2 style="margin:0;">Top Violators</h2>
+                    <button onclick="exportChart()" style="margin-left:auto;">⬇ Save Chart</button>
                 </div>
 
                 <div class="table-card">
-                    <h2>📊 Top Violators</h2>
                     <canvas id="chart"></canvas>
                 </div>
 
@@ -180,45 +284,35 @@
 
                 <!-- ✅ FILTER BAR -->
                 <div class="filterBar">
-
                     <input type="text" id="searchInput" placeholder="Search employee name or ID">
-
                     <select id="statusFilter">
                         <option value="ALL">All Status</option>
                         <option value="LOW">LOW</option>
                         <option value="MEDIUM">MEDIUM</option>
                         <option value="HIGH">HIGH</option>
                     </select>
-
                     <button onclick="applySearchFilter()">Search</button>
-
                     <button onclick="sortByDuration()">Sort ⬇</button>
-
                 </div>
 
                 <!-- ✅ SUMMARY -->
                 <div class="summaryCards">
-
                     <div class="smallCard">
                         <h4>Total</h4>
                         <h2 id="summaryTotal">0</h2>
                     </div>
-
                     <div class="smallCard">
                         <h4>Average</h4>
                         <h2 id="summaryAvg">0</h2>
                     </div>
-
                     <div class="smallCard">
                         <h4>Max</h4>
                         <h2 id="summaryMax">0</h2>
                     </div>
-
                 </div>
 
                 <!-- ✅ TABLE -->
                 <div class="table-card">
-
                     <table id="detailsTable">
                         <thead>
                             <tr>
@@ -231,27 +325,12 @@
                         </thead>
                         <tbody></tbody>
                     </table>
-
                 </div>
 
             </section>
 
         </main>
 
-    </div>
-
-    <!-- ✅ PROFILE MODAL -->
-    <div id="profileModal" class="modal hidden">
-        <div class="modal-content">
-            <h2>Employee Profile</h2>
-            <div style="margin: 15px 0; border-top: 1px solid #1f2937; padding-top: 15px;">
-                <p style="margin: 10px 0;">Name: <span id="pName" style="color: #ffcc00;">-</span></p>
-                <p style="margin: 10px 0;">ID: <span id="pId">-</span></p>
-                <p style="margin: 10px 0;">Duration: <span id="pDuration">-</span></p>
-                <p style="margin: 10px 0;">Status: <span id="pStatus">-</span></p>
-            </div>
-            <button onclick="closeProfile()">Close</button>
-        </div>
     </div>
 
 </body>
